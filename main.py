@@ -1,4 +1,3 @@
-from collections import Counter
 from dataclasses import dataclass
 import random
 
@@ -6,146 +5,97 @@ from matplotlib import pyplot as plt
 from matplotlib.ticker import PercentFormatter
 
 
+NUM_PILES = 9
+TARGET_RANK = 7
+
+
 @dataclass
 class Card:
     suit: str
     rank: int
 
-def sim():
-    deck = []
-    for suit in ["Hearts", "Diamonds", "Clubs", "Spades"]:
-        for rank in range(1, 14):
-            deck.append(Card(suit, rank))
 
-    random.shuffle(deck)
+@dataclass
+class Pile:
+    cards: list[Card]
+    playable: bool = True
 
-    game_board = [
-        ([], True),
-        ([], True),
-        ([], True),
-        ([], True),
-        ([], True),
-        ([], True),
-        ([], True),
-        ([], True),
-        ([], True),
+    @property
+    def top(self) -> Card:
+        return self.cards[-1]
+
+
+def build_deck() -> list[Card]:
+    return [
+        Card(suit, rank)
+        for suit in ("Hearts", "Diamonds", "Clubs", "Spades")
+        for rank in range(1, 14)
     ]
 
-    for i in range(0, 9):
-        # c =
 
-        game_board[i][0].append(deck.pop())
+def can_game_continue(board: list[Pile]) -> bool:
+    return any(pile.playable for pile in board)
 
 
-    def can_game_continue(game_board: list[tuple[list[Card], bool]]):
-        if (
-            game_board[0][1]
-            or game_board[1][1]
-            or game_board[2][1]
-            or game_board[3][1]
-            or game_board[4][1]
-            or game_board[5][1]
-            or game_board[6][1]
-            or game_board[7][1]
-            or game_board[8][1]
-        ):
-            return True
+def play_7(deck: list[Card], board: list[Pile]) -> int:
+    while deck and can_game_continue(board):
+        card = deck.pop()
+
+        # choose pile furthest from 7
+        best_index = None
+        best_distance = 0
+
+        for i, pile in enumerate(board):
+            if not pile.playable:
+                continue
+
+            distance = pile.top.rank - TARGET_RANK
+
+            if best_index is None or abs(distance) > abs(best_distance):
+                best_index = i
+                best_distance = distance
+
+        pile = board[best_index]
+        top_rank = pile.top.rank
+
+        # guessing logic
+        if best_distance == 0:
+            guess_higher = random.choice([True, False])
+        elif best_distance < 0:
+            guess_higher = True
         else:
-            return False
+            guess_higher = False
 
+        correct = (
+            card.rank != top_rank and
+            (card.rank > top_rank and guess_higher) or
+            (card.rank < top_rank and not guess_higher)
+        )
 
-    def get_top_card(pile: list[Card]) -> Card:
-        return pile[len(pile) - 1]
+        pile.cards.append(card)
 
-
-    def play_7(deck: list[Card], game_board: list[tuple[list[Card], bool]]):
-
-        distance: int
-        slot_index: int
-        
-        deck_count = len(deck)
-
-        while len(deck) > 0:
-            card = deck.pop()
+        if not correct:
+            pile.playable = False
             
-            deck_count = len(deck)
-
-            distance = 0
+        cards_left = len(deck)
             
-            slot_index = -1
+        if cards_left == 0:
+            if can_game_continue(board):
+                cards_left = -1
 
-            if not can_game_continue(game_board):
-                break
-
-            for i, slot in enumerate(game_board):
-                slot_deck, playable = slot
-
-                if playable:
-                    cur_distance = get_top_card(slot_deck).rank - 7
-                    
-                    if slot_index == -1:
-                        distance = cur_distance
-                        slot_index = i
-
-                    if abs(cur_distance) > abs(distance):
-                        distance = cur_distance
-                        slot_index = i
-
-            guess: bool
-
-            if distance == 0:
-                guess_int = random.randrange(0, 1)
-
-                if guess_int == 1:
-                    guess = True
-                else:
-                    guess = False
-
-            elif distance < 0:
-                guess = True
-            elif distance > 0:
-                guess = False
-                
-            selected_slot_card = get_top_card(game_board[slot_index][0])
-
-            if card.rank == selected_slot_card.rank:
-                game_board[slot_index][0].append(card)
-                game_board[slot_index] = (game_board[slot_index][0], False)
-                if deck_count == 0:
-                    if can_game_continue(game_board):
-                        deck_count = -1
-
-            elif card.rank > selected_slot_card.rank and guess:
-                game_board[slot_index][0].append(card)
-                if deck_count == 0:
-                    deck_count = -1
+    return cards_left
 
 
-            elif card.rank < selected_slot_card.rank and not guess:
-                game_board[slot_index][0].append(card)
-                if deck_count == 0:
-                    deck_count = -1
+def sim() -> int:
+    deck = build_deck()
+    random.shuffle(deck)
 
-            else:
-                game_board[slot_index][0].append(card)
-                game_board[slot_index] = (game_board[slot_index][0], False)
-                if deck_count == 0:
-                    if can_game_continue(game_board):
-                        deck_count = -1
-                
-        return deck_count
-    
-    return play_7(deck, game_board)
+    board = [Pile(cards=[deck.pop()]) for _ in range(NUM_PILES)]
 
-cards_left = []
+    return play_7(deck, board)
 
-for i in range(1000000):
-    cards_left.append(sim())
+cards_left = [sim() for _ in range(1000000)]
 
-# print(len(Counter(cards_left)))
-
-fig = plt.hist(cards_left, bins=34)
-
+plt.hist(cards_left, bins=34)
 plt.gca().yaxis.set_major_formatter(PercentFormatter(xmax=len(cards_left)))
-
 plt.show()
